@@ -2460,18 +2460,24 @@ JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE("-Wredundant-decls")
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter();
 JUCE_END_IGNORE_WARNINGS_GCC_LIKE
 
+extern "C" {
+    uint32_t anyplug_clap_get_plugin_count();
+    const clap_plugin_descriptor *any_plug_clap_get_plugin_descriptor(uint32_t);
+    juce::AudioPluginInstance * anyplug_create_plugin_filter(const char *plugin_id);
+}
+
 namespace ClapAdapter
 {
 static bool clap_init(const char *) { return true; }
 
 static void clap_deinit(void) {}
 
-static uint32_t clap_get_plugin_count(const struct clap_plugin_factory *) { return 1; }
+static uint32_t clap_get_plugin_count(const struct clap_plugin_factory *) { return anyplug_clap_get_plugin_count(); }
 
 static const clap_plugin_descriptor *clap_get_plugin_descriptor(const struct clap_plugin_factory *,
-                                                                uint32_t)
+                                                                uint32_t index)
 {
-    return &ClapJuceWrapper::desc;
+    return any_plug_clap_get_plugin_descriptor(index);
 }
 
 const clap_plugin *clap_create_plugin(const struct clap_plugin_factory *, const clap_host *host,
@@ -2479,19 +2485,12 @@ const clap_plugin *clap_create_plugin(const struct clap_plugin_factory *, const 
 {
     juce::ScopedJuceInitialiser_GUI libraryInitialiser;
 
-    if (strcmp(plugin_id, ClapJuceWrapper::desc.id))
-    {
-        std::cout << "Warning: CLAP asked for plugin_id '" << plugin_id
-                  << "' and JuceCLAPWrapper ID is '" << ClapJuceWrapper::desc.id << "'"
-                  << std::endl;
-        return nullptr;
-    }
     clap_juce_extensions::clap_properties::building_clap = true;
     clap_juce_extensions::clap_properties::clap_version_major = CLAP_VERSION_MAJOR;
     clap_juce_extensions::clap_properties::clap_version_minor = CLAP_VERSION_MINOR;
     clap_juce_extensions::clap_properties::clap_version_revision = CLAP_VERSION_REVISION;
     clap_juce_extensions::clap_juce_audio_processor_capabilities::clapHostStatic = host;
-    auto *const pluginInstance = ::createPluginFilter();
+    auto *const pluginInstance = anyplug_create_plugin_filter(plugin_id);
     clap_juce_extensions::clap_properties::building_clap = false;
     clap_juce_extensions::clap_juce_audio_processor_capabilities::clapHostStatic = nullptr;
     auto *wrapper = new ClapJuceWrapper(host, pluginInstance);
